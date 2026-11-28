@@ -293,6 +293,15 @@ function monthKey(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`
 }
 
+function parseMonthKey(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(value)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return null
+  return new Date(year, month - 1, 1)
+}
+
 function monthBounds(date: Date): { from: string; to: string } {
   const year = date.getFullYear()
   const month = date.getMonth()
@@ -1852,7 +1861,7 @@ function AnalyticsPage({ user, reloadKey }: { user: User; reloadKey: number }) {
       byDate.set(session.work_date, (byDate.get(session.work_date) ?? 0) + session.minutes)
     })
     const lastDay = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-    const lastVisibleDay = isCurrentMonth ? new Date().getDate() : lastDay
+    const todayNumber = isCurrentMonth ? new Date().getDate() : 0
     return Array.from({ length: lastDay }, (_, index) => {
       const day = index + 1
       const date = `${month.getFullYear()}-${pad(month.getMonth() + 1)}-${pad(day)}`
@@ -1860,12 +1869,12 @@ function AnalyticsPage({ user, reloadKey }: { user: User; reloadKey: number }) {
         day,
         date,
         minutes: byDate.get(date) ?? 0,
-        future: day > lastVisibleDay,
+        future: isCurrentMonth && day > todayNumber,
       }
     })
   }, [isCurrentMonth, month, sessions])
 
-  const workedDays = days.filter((day) => day.minutes > 0 && !day.future)
+  const workedDays = days.filter((day) => day.minutes > 0)
   const totalMinutes = workedDays.reduce((sum, day) => sum + day.minutes, 0)
   const averageMinutes = workedDays.length > 0 ? Math.round(totalMinutes / workedDays.length) : 0
   const bestDay = workedDays.reduce<DayPoint | null>(
@@ -1891,11 +1900,18 @@ function AnalyticsPage({ user, reloadKey }: { user: User; reloadKey: number }) {
           </button>
           <div className="month-current">
             <span>Période analysée</span>
-            <strong>{monthLabel(month)}</strong>
+            <input
+              type="month"
+              value={monthKey(month)}
+              onChange={(event) => {
+                const target = parseMonthKey(event.target.value)
+                if (target) setMonth(target)
+              }}
+              aria-label="Choisir un mois"
+            />
           </div>
           <button
             className="month-nav"
-            disabled={isCurrentMonth}
             onClick={() => setMonth((value) => shiftMonth(value, 1))}
             aria-label="Mois suivant"
           >
@@ -2071,7 +2087,7 @@ function MonthlyChart({
         </div>
         <div className="chart-bars" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
           {days.map((day) => {
-            const height = day.minutes > 0 && !day.future ? Math.max(4, (day.minutes / scale) * 100) : 0
+            const height = day.minutes > 0 ? Math.max(4, (day.minutes / scale) * 100) : 0
             return (
               <button
                 type="button"
@@ -2086,12 +2102,10 @@ function MonthlyChart({
                   <span className="chart-bar" style={{ height: `${height}%` }} />
                 </span>
                 <span className="chart-day-label">{day.day % 5 === 1 ? day.day : ''}</span>
-                {!day.future && (
-                  <span className="chart-tooltip">
-                    <strong>{formatDate(day.date)}</strong>
-                    <span>{formatMinutes(day.minutes)}</span>
-                  </span>
-                )}
+                <span className="chart-tooltip">
+                  <strong>{formatDate(day.date)}</strong>
+                  <span>{formatMinutes(day.minutes)}</span>
+                </span>
               </button>
             )
           })}
